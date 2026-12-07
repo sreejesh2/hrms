@@ -47,6 +47,9 @@ say "Updating packages, database and static files"
 "$VENV/bin/pip" install -q -r "$APP_DIR/requirements.txt"
 manage migrate --noinput
 manage collectstatic --noinput -v 0
+mkdir -p "$BASE/import/registers"
+chown -R "$APP_USER:$APP_USER" "$BASE/import" && chmod -R u=rwX,go= "$BASE/import"
+manage import_hr_data   # HR data files in $BASE/import, each loaded once
 manage check --deploy --fail-level ERROR
 
 install -m 644 "$APP_DIR/deploy/daypay.service" /etc/systemd/system/daypay.service

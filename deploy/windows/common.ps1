@@ -6,6 +6,7 @@ $AppDir       = "$Base\app"
 $Venv         = "$Base\venv"
 $Python       = "$Venv\Scripts\python.exe"
 $BackupDir    = "$Base\backups"
+$ImportDir    = "$Base\import"
 $LogDir       = "$Base\logs"
 $SecretsDir   = "$Base\secrets"
 $SuperPwFile  = "$SecretsDir\postgres-superuser-password.txt"
@@ -166,6 +167,12 @@ function Protect-Path([string]$Path, [string]$Inherit) {
 }
 function Protect-Folder([string]$Path) { Protect-Path $Path "(OI)(CI)" }
 function Protect-File([string]$Path) { Protect-Path $Path "" }
+
+function Initialize-ImportDir {
+    # HR data files (employee details, salary registers) go here, never in the code folder
+    New-Item -ItemType Directory -Force -Path "$ImportDir\registers" | Out-Null
+    Protect-Folder $ImportDir
+}
 
 function Assert-PortFree([int]$Port) {
     $listener = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1

@@ -120,6 +120,9 @@ Invoke-Manage @("migrate", "--noinput")
 Invoke-Manage @("collectstatic", "--noinput", "-v", "0")
 # Explicit groups: never the dev admin (admin@example.com / admin123) or demo data
 Invoke-Manage @("seed", "--only", "rbac", "org", "leave", "expenses", "payroll", "attendance", "ot_rules", "performance")
+# HR data files in C:\DayPay\import (employees, months already paid): each loaded once
+Initialize-ImportDir
+Invoke-Manage @("import_hr_data")
 
 # ---------------------------------------------------------------- Server, backups, firewall, power
 Say "Installing the DayPay Server (starts at boot) and nightly backup tasks"

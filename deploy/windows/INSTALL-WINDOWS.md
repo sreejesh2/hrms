@@ -129,18 +129,33 @@ it adds the new IP to the settings, restarts Day Pay and prints the address.
 `update.bat` does the same automatically. Then set the new address on every
 ZKTeco machine (**Menu → COMM → Cloud Server Setting**).
 
-## 9. Loading employees from the "Employee Details" Excel sheet
+## 9. HR data: employees and months already paid
 
-1. Install this version first (section 7).
-2. Copy the `.xlsx` to the server PC, e.g. `C:\DayPay\Employee Details.xlsx`.
-3. **Drag the file onto `deploy\windows\import-employees.bat`**, or double-click
-   it and paste the path.
+The HR sheets hold passport, Emirates ID, IBAN and salary data, so they are
+**never part of the code or git**. They live on this PC only, in
+**`C:\DayPay\import`**, which only Administrators can open. Day Pay creates
+the folder on install or update.
 
-It takes a backup, shows what would change, and saves only after you type
-`YES`. Running it again with a newer sheet is safe: employees are matched by
-**Emp No** and updated, never duplicated.
+Put the files there once, with exactly these names:
 
-What it loads:
+| File | What it loads |
+|---|---|
+| `C:\DayPay\import\employee-details.xlsx` | employees, profile fields, bank, salary structures |
+| `C:\DayPay\import\registers\2026-10.xlsx` | October 2026, already paid (one file per month, named `YYYY-MM`) |
+
+After that, nothing needs to be done by hand. **Every `update.bat` loads new
+or changed files by itself.** It takes a backup first. To load them straight
+away, double-click **`deploy\windows\load-hr-data.bat`**.
+
+- Each file is loaded **once**. Day Pay remembers it, so later updates don't
+  overwrite changes HR made in Day Pay.
+- To push new details later, replace `employee-details.xlsx` with a newer
+  sheet. The changed file is loaded on the next update. Employees are matched
+  by **Emp No** and updated, never duplicated.
+- A register month becomes a **locked** payroll period. A month that is
+  already locked, or that Day Pay calculated itself, is never touched.
+
+### What the employee sheet loads
 
 - **Employee**: name, joining date, division / department / position (created
   when new), bank, mobile (+971). New employees start *Active*, with machine ID
@@ -148,42 +163,29 @@ What it loads:
 - **Salary structure**: Basic, Cost of Living, HRA, Food Allow. A new structure
   starts on the joining date. A changed salary opens a new revision from the
   first day of the current month, so payslips already paid keep their figures.
-  To choose another date, run from `C:\DayPay\app` as Administrator:
-  `C:\DayPay\venv\Scripts\python.exe manage.py import_employee_details "<file>" --effective-from 2026-10-01`
 - **Profile fields**: every other column (Emirates ID, passport, visa, work
   permit, IBAN, date of birth, …). The fields are created automatically under
   **Settings → Employee fields**. A new column added to the sheet later becomes
-  a new field, named after its header. You can rename the fields there.
+  a new field, named after its header.
 
-Monthly figures (OT, extra allowance, deductions) are not in this sheet. For
-months from now on, they come from attendance and the payroll run. For a month
-already paid in the old system, load its salary register (section 10).
+### What a salary register loads
 
-The sheet holds passport and Emirates ID numbers. Delete the copy on the server
-when the import is done, and don't commit it to the project.
+One final payslip per row, with the register's W-Days, OT hours and amount,
+extra OT, extra allowance, deduction and net. Nothing is recalculated from
+attendance. Every row must add up (Gross = Total + Food + HRA + Extra OT +
+Extra Allow), or the month is not loaded. An employee on the register who is
+not in Day Pay is created as *Inactive*. Columns: `Emp Code`, `W-Days`,
+`Basic Salary`, `Cost of Living`, `OT Hours`, `OT Amt`, `Total Salary`,
+`Food Allow (Fixed)`, `HRA`, `Extra OT Amt`, `Extra Allow Amt`,
+`Gross Salary`, `Other Deduction`, `Net Salary`, `Bank` (`.xlsx` or `.csv`).
 
-## 10. Loading a month already paid (salary register)
+For months from now on, OT, allowances and deductions come from attendance and
+the payroll run.
 
-For a month paid in the old payroll system (e.g. October 2026), load its salary
-register so that history and reports in Day Pay show what was paid:
+### One-off files
 
-1. Load the employees first (section 9).
-2. Copy the register sheet (`Salary Register Oct 2026.xlsx`) to the server PC.
-3. **Drag it onto `deploy\windows\import-salary-register.bat`**, then enter the
-   year (`2026`) and month (`10`).
-
-It takes a backup, checks every row (Gross = Total + Food + HRA + Extra OT +
-Extra Allow), and saves only after you type `YES`. The month becomes a
-**locked** payroll period, with one final payslip per row carrying the
-register's W-Days, OT hours and amount, extra OT, extra allowance, deduction
-and net. Nothing is recalculated from attendance. Locked months are never
-overwritten. An employee on the register who is not in Day Pay is created as
-*Inactive*.
-
-The sheet needs these columns: `Emp Code`, `W-Days`, `Basic Salary`,
-`Cost of Living`, `OT Hours`, `OT Amt`, `Total Salary`, `Food Allow (Fixed)`,
-`HRA`, `Extra OT Amt`, `Extra Allow Amt`, `Gross Salary`, `Other Deduction`,
-`Net Salary` and `Bank` (`.xlsx` or `.csv`).
+To load a sheet from anywhere, with a preview and a `YES` prompt, drag it onto
+`import-employees.bat` or `import-salary-register.bat`.
 
 ## Troubleshooting
 

@@ -233,3 +233,44 @@ class BackupPageTests(BackupTestBase):
                 self.assertEqual(
                     self.client.get(f"/settings/backups/download/{name}").status_code, 404
                 )
+
+
+class ImportHrDataCommandTests(TestCase):
+    """import_hr_data: files in data/ load once, again only when changed."""
+
+    def _run(self, folder):
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        out = StringIO()
+        call_command("import_hr_data", dir=str(folder), stdout=out)
+        return out.getvalue()
+
+    def test_register_loads_once_and_locked_month_is_left_alone(self):
+        import tempfile
+        from pathlib import Path
+
+        from payroll.models import PayrollPeriod
+        from people.models import Employee
+
+        Employee.objects.create(employee_code="A1P386", first_name="S", status="active")
+        folder = Path(tempfile.mkdtemp())
+        (folder / "registers").mkdir()
+        reg = folder / "registers" / "2026-10.csv"
+        reg.write_text(
+            "Emp Code,W-Days,Basic Salary,Cost of Living,OT Hours,OT Amt,Total Salary,"
+            "Food Allow (Fixed),HRA,Extra OT Amt,Extra Allow Amt,Gross Salary,"
+            "Other Deduction,Net Salary\n"
+            "A1P386,30,2023,250,255,2114,4387,200,,,751,5338,332,5006\n"
+        )
+        self.assertIn("1 payslips", self._run(folder))
+        self.assertTrue(PayrollPeriod.objects.get(year=2026, month=10).is_locked)
+        self.assertIn("already loaded", self._run(folder))
+
+        reg.write_text(reg.read_text().replace("5006", "5006.00"))  # changed file
+        self.assertIn("is locked; left as it is", self._run(folder))
+        self.assertEqual(PayrollPeriod.objects.get().payslips.count(), 1)
+
+    def test_no_data_folder(self):
+        self.assertIn("nothing to import", self._run("/nonexistent-folder"))

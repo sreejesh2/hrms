@@ -121,6 +121,9 @@ manage migrate --noinput
 manage collectstatic --noinput -v 0
 # Explicit groups: never the dev admin (admin@example.com / admin123) or demo data
 manage seed --only rbac org leave expenses payroll attendance ot_rules performance
+mkdir -p "$BASE/import/registers"
+chown -R "$APP_USER:$APP_USER" "$BASE/import" && chmod -R u=rwX,go= "$BASE/import"
+manage import_hr_data   # HR data files in $BASE/import, each loaded once
 
 say "Installing services (app, web server, nightly backup)"
 install -m 644 "$APP_DIR/deploy/daypay.service" /etc/systemd/system/daypay.service

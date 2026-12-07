@@ -34,6 +34,9 @@ Say "Updating packages, database and static files"
 Invoke-Checked $Python @("-m", "pip", "install", "-q", "-r", "$AppDir\requirements.txt")
 Invoke-Manage @("migrate", "--noinput")
 Invoke-Manage @("collectstatic", "--noinput", "-v", "0")
+Say "Loading new HR data files from $ImportDir"
+Initialize-ImportDir
+Invoke-Manage @("import_hr_data")
 Invoke-Manage @("check", "--deploy", "--fail-level", "ERROR")
 
 Say "Starting Day Pay"

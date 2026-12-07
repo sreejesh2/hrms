@@ -91,3 +91,18 @@ class OrganizationSettings(models.Model):
             },
         )
         return obj
+
+
+class DataImport(models.Model):
+    """An HR data file from the server's import folder already loaded (import_hr_data)."""
+
+    name = models.CharField(max_length=255, unique=True)
+    sha256 = models.CharField(max_length=64)
+    summary = models.CharField(max_length=255, blank=True)
+    imported_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("name",)
+
+    def __str__(self):
+        return self.name

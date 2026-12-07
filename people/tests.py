@@ -210,3 +210,98 @@ class EmployeeImportViewTests(TestCase):
         resp = self.client.get("/people/import/")
 
         self.assertIn(resp.status_code, (302, 403))
+
+
+class EmployeeDetailsImportTests(TestCase):
+    """people.details_import: the HR 'Employee Details' Excel sheet."""
+
+    HEADER = (
+        "Emp No", "Person Name", "First Name", "Middle Name", "Last Name", "Join Date",
+        "Date of Birth (DD/MM/YYYY)", "Nationality", "Gender", "Division", "Department",
+        "Position", "MOL Job Name", "Basic Salary", "Cost of Living", "HRA",
+        "Food Allow (Fixed)", "Total Salary", "Marital Status", "EMIRATES ID Number",
+        "UID No.", "VisaFileNumber", "Mobile No.", "Passport No",
+        "Work Permit (Card) No", "Work Permit Expiry", "MOL Person Code", "Bank", "IBAN",
+        "Blood Group", "Visa Expiry",
+    )
+
+    def _sheet(self, rows):
+        import tempfile
+        from datetime import datetime
+
+        from openpyxl import Workbook
+
+        wb = Workbook()
+        ws = wb.active
+        ws.append(self.HEADER)
+        for basic, col, hra in rows:
+            ws.append((
+                "A1P128", "REGIMON UNNINATHAN SADANANDAN", "REGIMON", "SADANDAN", None,
+                datetime(2013, 11, 22), datetime(1978, 9, 25), "INDIA", "MALE",
+                "Administration", "Sales & Marketing", "Sales Excecutive",
+                "Sales Supervisor", basic, col, hra, 200, basic + col + hra + 200,
+                "MARRIED", "784-1978-0000000-0", "1", "501/2013/1", 568086403,
+                "G000", "112", datetime(2027, 1, 31), "100", "CBD", "AE00",
+                "O+", datetime(2028, 5, 1),
+            ))
+        f = tempfile.NamedTemporaryFile(suffix=".xlsx", delete=False)
+        wb.save(f.name)
+        return f.name
+
+    def _run(self, path, effective=date(2026, 11, 1)):
+        from .details_import import apply_rows, read_workbook
+
+        rows, specs, errors = read_workbook(path)
+        self.assertEqual(errors, [])
+        return apply_rows(rows, specs, effective_from=effective)
+
+    def test_creates_employee_salary_bank_and_details(self):
+        from payroll.services import current_structure
+
+        stats = self._run(self._sheet([(6000, 16300, 1500)]))
+        self.assertEqual((stats["created"], stats["salary_created"]), (1, 1))
+        emp = Employee.objects.get(employee_code="A1P128")
+        self.assertEqual(emp.full_name, "REGIMON SADANDAN")
+        self.assertEqual(emp.biometric_id, "128")
+        self.assertEqual(emp.status, Employee.Status.ACTIVE)
+        self.assertEqual(emp.bank.code, "CBD")
+        self.assertEqual((emp.phone_country_code, emp.phone), ("+971", "568086403"))
+        st = current_structure(emp)
+        self.assertEqual(st.effective_from, date(2013, 11, 22))
+        self.assertEqual(st.earnings_total(), 24000)
+        values = {v.definition.key: v.value for v in emp.attribute_values.all()}
+        self.assertEqual(values["emirates_id"], "784-1978-0000000-0")
+        self.assertEqual(values["work_permit_expiry"], "2027-01-31")
+
+    def test_new_sheet_columns_become_profile_fields(self):
+        from .models import EmployeeAttributeDefinition
+
+        stats = self._run(self._sheet([(6000, 16300, 1500)]))
+        blood = EmployeeAttributeDefinition.objects.get(key="blood_group")
+        visa = EmployeeAttributeDefinition.objects.get(key="visa_expiry")
+        self.assertEqual((blood.label, blood.field_type), ("Blood Group", "text"))
+        self.assertEqual(visa.field_type, "date")
+        emp = Employee.objects.get(employee_code="A1P128")
+        values = {v.definition.key: v.value for v in emp.attribute_values.all()}
+        self.assertEqual((values["blood_group"], values["visa_expiry"]), ("O+", "2028-05-01"))
+        # Core columns (salary, bank, mobile …) are not duplicated as fields.
+        self.assertFalse(EmployeeAttributeDefinition.objects.filter(key="basic_salary").exists())
+        self.assertGreaterEqual(stats["fields_created"], 16)
+        again = self._run(self._sheet([(6000, 16300, 1500)]))
+        self.assertEqual(again["fields_created"], 0)
+
+    def test_rerun_changes_nothing_and_new_salary_is_a_revision(self):
+        from payroll.models import SalaryStructure
+
+        self._run(self._sheet([(6000, 16300, 1500)]))
+        again = self._run(self._sheet([(6000, 16300, 1500)]))
+        self.assertEqual((again["created"], again["salary_unchanged"]), (0, 1))
+
+        raised = self._run(self._sheet([(6500, 16300, 0)]))
+        self.assertEqual(raised["salary_revised"], 1)
+        old, new = SalaryStructure.objects.order_by("effective_from")
+        self.assertEqual(old.effective_to, date(2026, 10, 31))
+        self.assertEqual(new.effective_from, date(2026, 11, 1))
+        self.assertEqual(new.earnings_total(), 23000)
+        self.assertFalse(new.lines.filter(component__code="HRA").exists())
+        self.assertEqual(Employee.objects.count(), 1)

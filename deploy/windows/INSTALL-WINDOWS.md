@@ -129,6 +129,38 @@ it adds the new IP to the settings, restarts Day Pay and prints the address.
 `update.bat` does the same automatically. Then set the new address on every
 ZKTeco machine (**Menu → COMM → Cloud Server Setting**).
 
+## 9. Loading employees from the "Employee Details" Excel sheet
+
+1. Install this version first (section 7).
+2. Copy the `.xlsx` to the server PC, e.g. `C:\DayPay\Employee Details.xlsx`.
+3. **Drag the file onto `deploy\windows\import-employees.bat`**, or double-click
+   it and paste the path.
+
+It takes a backup, shows what would change, and saves only after you type
+`YES`. Running it again with a newer sheet is safe: employees are matched by
+**Emp No** and updated, never duplicated.
+
+What it loads:
+
+- **Employee**: name, joining date, division / department / position (created
+  when new), bank, mobile (+971). New employees start *Active*, with machine ID
+  = the number in the code (A1P104 → 104).
+- **Salary structure**: Basic, Cost of Living, HRA, Food Allow. A new structure
+  starts on the joining date. A changed salary opens a new revision from the
+  first day of the current month, so payslips already paid keep their figures.
+  To choose another date, run from `C:\DayPay\app` as Administrator:
+  `C:\DayPay\venv\Scripts\python.exe manage.py import_employee_details "<file>" --effective-from 2026-10-01`
+- **Profile fields**: every other column (Emirates ID, passport, visa, work
+  permit, IBAN, date of birth, …). The fields are created automatically under
+  **Settings → Employee fields**. A new column added to the sheet later becomes
+  a new field, named after its header. You can rename the fields there.
+
+Monthly figures from the salary register (OT, extra allowance, deductions) are
+not in this sheet: they come from attendance and the payroll run.
+
+The sheet holds passport and Emirates ID numbers. Delete the copy on the server
+when the import is done, and don't commit it to the project.
+
 ## Troubleshooting
 
 | Problem | Fix |

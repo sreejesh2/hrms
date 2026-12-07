@@ -529,3 +529,79 @@ class SalaryLineFormsetQueryTests(TestCase):
         self.assertTrue(formset.is_valid(), formset.errors)
         formset.save()
         self.assertEqual(structure.lines.get().component, basic)
+
+
+class SalaryRegisterImportTests(TestCase):
+    """payroll.register_import: a month paid outside Day Pay."""
+
+    HEADER = (
+        "Emp Code,Employee Name,W-Days,Basic Salary,Cost of Living,OT Hours,OT Amt,"
+        "Total Salary,Food Allow (Fixed),HRA,Extra OT Amt,Extra Allow Amt,Gross Salary,"
+        "Other Deduction,Net Salary,Bank\n"
+    )
+    ROWS = (
+        "A1P386,SATHAM,30,2023,250,255,2114,4387,200,,,751,5338,332,5006,ADCB\n"
+        "A1P436,SARA,24,3000,3000,,,5613,,,,-250,5363,250,5363,ADIB\n"
+        "A1P536,ADARSH KOCHIYIL,10,1000,,24,108,431,200,,,,631,200,431,ADCB\n"
+    )
+
+    def _file(self, text):
+        import tempfile
+
+        f = tempfile.NamedTemporaryFile("w", suffix=".csv", delete=False)
+        f.write(text)
+        f.close()
+        return f.name
+
+    def _import(self, text=None, **kw):
+        from .register_import import import_register, read_register
+
+        rows, errors = read_register(self._file(text or self.HEADER + self.ROWS))
+        self.assertEqual(errors, [])
+        return rows, import_register(rows, year=2026, month=10, **kw)
+
+    def setUp(self):
+        Employee.objects.create(employee_code="A1P386", first_name="SATHAM", status="active")
+        Employee.objects.create(employee_code="A1P436", first_name="SARA", status="active")
+
+    def test_locked_period_with_register_figures(self):
+        from .models import PayrollPeriod, Payslip
+
+        _rows, stats = self._import()
+        period = PayrollPeriod.objects.get(year=2026, month=10)
+        self.assertTrue(period.is_locked)
+        self.assertEqual((stats["payslips"], stats["employees_created"]), (3, 1))
+        self.assertEqual(stats["net"], Decimal("10800.00"))
+
+        slip = Payslip.objects.get(employee__employee_code="A1P386")
+        lines = {ln.code: ln.amount for ln in slip.lines.all()}
+        self.assertEqual(slip.status, Payslip.Status.FINAL)
+        self.assertEqual((slip.paid_days, slip.ot_hours, slip.ot_amount), (30, 255, 2114))
+        self.assertEqual(lines["BASIC"] + lines["COL"], Decimal("2273.00"))  # Total − OT
+        self.assertEqual(sum(v for k, v in lines.items() if k != "OTHER_DED"), slip.earnings_total)
+        self.assertEqual((lines["OTHER_DED"], slip.net_pay), (Decimal("332.00"), Decimal("5006.00")))
+
+        # Negative Extra Allow + same Other Deduction, net = gross: taken once.
+        sara = Payslip.objects.get(employee__employee_code="A1P436")
+        self.assertEqual((sara.earnings_total, sara.deductions_total, sara.net_pay),
+                         (Decimal("5363.00"), Decimal("0.00"), Decimal("5363.00")))
+
+        left = Employee.objects.get(employee_code="A1P536")
+        self.assertEqual((left.status, left.bank.code), (Employee.Status.INACTIVE, "ADCB"))
+
+    def test_locked_period_is_never_overwritten(self):
+        self._import()
+        with self.assertRaisesMessage(ValueError, "locked"):
+            self._import(replace=True)
+
+    def test_row_that_does_not_add_up_is_refused(self):
+        from .models import PayrollPeriod
+        from .register_import import import_register, read_register
+
+        rows, _ = read_register(self._file(
+            self.HEADER + "A1P386,X,30,2023,250,255,2114,4387,200,,,751,9999,332,5006,ADCB\n"
+        ))
+        self.assertIn("Gross", rows[0].errors[0])
+        with self.assertRaises(ValueError):
+            import_register(rows, year=2026, month=10)
+        self.assertFalse(PayrollPeriod.objects.exists())

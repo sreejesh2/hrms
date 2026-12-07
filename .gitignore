@@ -11,3 +11,6 @@ staticfiles/
 .DS_Store
 .idea/
 .vscode/
+
+# HR data files (salary sheets, employee details): never commit
+private/

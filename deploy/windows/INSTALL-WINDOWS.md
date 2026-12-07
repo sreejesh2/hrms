@@ -155,11 +155,35 @@ What it loads:
   **Settings → Employee fields**. A new column added to the sheet later becomes
   a new field, named after its header. You can rename the fields there.
 
-Monthly figures from the salary register (OT, extra allowance, deductions) are
-not in this sheet: they come from attendance and the payroll run.
+Monthly figures (OT, extra allowance, deductions) are not in this sheet. For
+months from now on, they come from attendance and the payroll run. For a month
+already paid in the old system, load its salary register (section 10).
 
 The sheet holds passport and Emirates ID numbers. Delete the copy on the server
 when the import is done, and don't commit it to the project.
+
+## 10. Loading a month already paid (salary register)
+
+For a month paid in the old payroll system (e.g. October 2026), load its salary
+register so that history and reports in Day Pay show what was paid:
+
+1. Load the employees first (section 9).
+2. Copy the register sheet (`Salary Register Oct 2026.xlsx`) to the server PC.
+3. **Drag it onto `deploy\windows\import-salary-register.bat`**, then enter the
+   year (`2026`) and month (`10`).
+
+It takes a backup, checks every row (Gross = Total + Food + HRA + Extra OT +
+Extra Allow), and saves only after you type `YES`. The month becomes a
+**locked** payroll period, with one final payslip per row carrying the
+register's W-Days, OT hours and amount, extra OT, extra allowance, deduction
+and net. Nothing is recalculated from attendance. Locked months are never
+overwritten. An employee on the register who is not in Day Pay is created as
+*Inactive*.
+
+The sheet needs these columns: `Emp Code`, `W-Days`, `Basic Salary`,
+`Cost of Living`, `OT Hours`, `OT Amt`, `Total Salary`, `Food Allow (Fixed)`,
+`HRA`, `Extra OT Amt`, `Extra Allow Amt`, `Gross Salary`, `Other Deduction`,
+`Net Salary` and `Bank` (`.xlsx` or `.csv`).
 
 ## Troubleshooting
 
